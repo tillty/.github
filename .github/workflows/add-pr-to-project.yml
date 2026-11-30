@@ -14,8 +14,29 @@ permissions:
 
 jobs:
   add-to-project:
-    runs-on: ubuntu-latest
+    runs-on:
+      group: Default
     steps:
+      # Self-hosted runners may lack gh: use it when there, else fetch a
+      # pinned release into the job's temp dir (as flutter-action does).
+      - name: Set up gh
+        env:
+          GH_VERSION: "2.106.0"
+        run: |
+          if command -v gh >/dev/null; then gh --version | head -1; exit 0; fi
+          case "${RUNNER_OS}-${RUNNER_ARCH}" in
+            Linux-X64) NAME="gh_${GH_VERSION}_linux_amd64"; EXT=tar.gz ;;
+            Linux-ARM64) NAME="gh_${GH_VERSION}_linux_arm64"; EXT=tar.gz ;;
+            macOS-ARM64) NAME="gh_${GH_VERSION}_macOS_arm64"; EXT=zip ;;
+            *) echo "No gh build for ${RUNNER_OS}-${RUNNER_ARCH}"; exit 1 ;;
+          esac
+          URL="https://github.com/cli/cli/releases/download/v${GH_VERSION}/${NAME}.${EXT}"
+          cd "${RUNNER_TEMP}"
+          curl -fsSL -o "gh.${EXT}" "${URL}"
+          if [ "${EXT}" = zip ]; then unzip -q "gh.${EXT}"; else tar -xzf "gh.${EXT}"; fi
+          echo "${RUNNER_TEMP}/${NAME}/bin" >> "${GITHUB_PATH}"
+          "${RUNNER_TEMP}/${NAME}/bin/gh" --version | head -1
+
       - name: Generate token from GitHub App
         id: generate-token
         uses: actions/create-github-app-token@v1
